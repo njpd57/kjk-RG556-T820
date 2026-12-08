@@ -544,6 +544,10 @@ pub fn refuse_software_adapter(
         "the only graphics adapter found is a software renderer, so the game ends \
          ({ALLOW_SOFTWARE}=1 runs on it anyway)"
     );
+    // Android has no dialog of `rfd`'s; the log has said it.
+    #[cfg(target_os = "android")]
+    let _ = player;
+    #[cfg(not(target_os = "android"))]
     if player.is_some_and(|player| player.0) {
         rfd::MessageDialog::new()
             .set_title("kjk")

@@ -915,6 +915,9 @@ pub fn issue_url(note: &str, version: &str, me: &Identity) -> String {
 /// The folder holding `file` opened as the system opens one, `file` selected
 /// where the system can (Windows' Explorer, macOS' Finder).
 fn show_file(file: &Path) {
+    // An Android app's files are private, so there is no folder to open.
+    #[cfg(target_os = "android")]
+    info!(target: "report", file = %file.display(), "kept");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -931,7 +934,7 @@ fn show_file(file: &Path) {
     }
     #[cfg(target_os = "macos")]
     spawn("open", &["-R".as_ref(), file.as_os_str()]);
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "android")))]
     if let Some(folder) = file.parent() {
         spawn("xdg-open", &[folder.as_os_str()]);
     }
@@ -940,6 +943,14 @@ fn show_file(file: &Path) {
 /// The web page `url` opened in the default browser. Not by `explorer` on
 /// Windows: given an address with a query, it opens the Documents folder.
 fn open_page(url: &str) {
+    #[cfg(target_os = "android")]
+    crate::android::open_url(url);
+    #[cfg(not(target_os = "android"))]
+    spawn_browser(url);
+}
+
+#[cfg(not(target_os = "android"))]
+fn spawn_browser(url: &str) {
     let url = std::ffi::OsStr::new(url);
     if cfg!(windows) {
         spawn("rundll32", &["url.dll,FileProtocolHandler".as_ref(), url]);
@@ -950,6 +961,7 @@ fn open_page(url: &str) {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn spawn(program: &str, args: &[&std::ffi::OsStr]) {
     if let Err(error) = std::process::Command::new(program).args(args).spawn() {
         warn!(target: "report", "{program} {args:?}: {error}");

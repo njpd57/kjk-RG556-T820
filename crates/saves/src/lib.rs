@@ -45,6 +45,17 @@ pub fn quick(game: &str) -> &'static str {
     if game == "tsl" { TSL_QUICK } else { QUICK }
 }
 
+/// KOTOR 1's id for the save written when the app is left (Android).
+pub const LEFT: &str = "left";
+/// KOTOR 2's id for the same save.
+pub const TSL_LEFT: &str = "tsl-left";
+
+/// The id of the save written when the app is left, in the game called
+/// `game` (`k1`, `tsl`).
+pub fn left(game: &str) -> &'static str {
+    if game == "tsl" { TSL_LEFT } else { LEFT }
+}
+
 /// A KOTOR 2 save `id` in `root` left in one of KOTOR 1's quick save or
 /// autosave slots (it was made before each game had its own) moved to the
 /// same slot of KOTOR 2's, so that KOTOR 1's next quick save or autosave
@@ -148,6 +159,8 @@ pub fn valid_id(id: &str) -> bool {
     });
     id == QUICK
         || id == TSL_QUICK
+        || id == LEFT
+        || id == TSL_LEFT
         || auto_slot(id).is_some()
         || number(id)
         || id.strip_prefix(RECEIVED).is_some_and(number)

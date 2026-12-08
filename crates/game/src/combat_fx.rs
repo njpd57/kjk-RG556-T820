@@ -448,7 +448,7 @@ fn cries(
     for snapshot in &presented.1 {
         for entity in &snapshot.entities {
             let (Kind::Object(ObjectKind::Creature, index), Some(fighter)) =
-                (entity.kind, entity.fighter)
+                (entity.kind, &entity.fighter)
             else {
                 continue;
             };
@@ -1526,7 +1526,7 @@ fn hits(
     let catalog = level.scripts().map(|library| library.items());
     let mut trails: Option<Vec<Trail>> = None;
     for entity in &snapshot.entities {
-        let (Some(fighter), Some(player)) = (entity.fighter, entity.player) else {
+        let (Some(fighter), Some(player)) = (&entity.fighter, &entity.player) else {
             continue;
         };
         // A character first seen has seen its ring already.

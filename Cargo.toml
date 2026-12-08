@@ -117,10 +117,10 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "bevy_ui_render",
     "bevy_text",
     "default_font",
-    # Its folder typed or pasted (`EditableText`, the system clipboard);
+    # Its folder typed or pasted (`EditableText`; the system clipboard and
+    # the window systems are per platform, in `crates/game/Cargo.toml`);
     # the text input reads the pointer through UI picking (no mesh picking).
     "bevy_ui_widgets",
-    "system_clipboard",
     "bevy_picking",
     "ui_picking",
     "bevy_gilrs",
@@ -129,8 +129,6 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "trace",
     "debug",
     "multi_threaded",
-    "x11",
-    "wayland",
 ] }
 # Its MSAA writeback alone (`scene::ScenePlugin`), not the effects that
 # `bevy`'s `bevy_post_process` feature would add with it.
@@ -189,12 +187,16 @@ codegen-units = 16
 # bevy_render / bevy_shader 0.20.1 with parallel shader compilation and a
 # persistent wgpu::PipelineCache, and gilrs 0.11.2 / gilrs-core 0.6.8 with
 # inverted-axis SDL mappings, updated gamecontrollerdb.txt, Windows WGI
-# unfocused-reading / NonRoamableId fixes, and macOS D-pad fixes
+# unfocused-reading / NonRoamableId fixes, macOS D-pad fixes and an Android
+# backend, wgpu-hal 30.0.1 with the fix for Mali's descriptor pools, and
+# gpu-allocator 0.28.0 with a faster search for free memory
 # (third_party/README.md).
 [patch.crates-io]
+gpu-allocator = { path = "third_party/gpu-allocator" }
 sp-fidelity = { path = "third_party/sp-fidelity" }
 sp-fidelity-wgpu = { path = "third_party/sp-fidelity-wgpu" }
 bevy_render = { path = "third_party/bevy_render" }
 bevy_shader = { path = "third_party/bevy_shader" }
 gilrs = { path = "third_party/gilrs" }
 gilrs-core = { path = "third_party/gilrs-core" }
+wgpu-hal = { path = "third_party/wgpu-hal" }

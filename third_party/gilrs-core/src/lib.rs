@@ -1,3 +1,5 @@
+// Android's backend logs nothing.
+#[cfg_attr(target_os = "android", allow(unused_imports))]
 #[macro_use]
 extern crate log;
 
@@ -11,6 +13,10 @@ use std::time::SystemTime;
 
 mod platform;
 pub mod utils;
+
+/// Android's controller input, sent by the app's Java side.
+#[cfg(target_os = "android")]
+pub use platform::input as android;
 
 /// True, if Y axis of sticks commonly points downwards.
 pub const IS_Y_AXIS_REVERSED: bool = platform::IS_Y_AXIS_REVERSED;

@@ -214,6 +214,27 @@ pub fn pbr_enabled() -> bool {
     *ENABLED.get_or_init(|| std::env::var("KJK_PBR").map_or(true, |value| value != "off"))
 }
 
+/// Whether this run may draw rooms with the small program of `odyssey.wesl`
+/// (`simple_room`). It is on by default on Android and off elsewhere.
+/// `KJK_SIMPLE_ROOMS=1` turns it on and any other value turns it off.
+pub(crate) fn simple_rooms_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        std::env::var("KJK_SIMPLE_ROOMS")
+            .map_or(cfg!(target_os = "android"), |value| value == "1")
+    })
+}
+
+static SIMPLE_ROOMS_IN_SHADERS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Sets whether materials prepared from now on may take the small room
+/// program. The caller turns it off while characters cast shadows, because
+/// that program draws none.
+pub(crate) fn set_simple_rooms_in_shaders(on: bool) {
+    SIMPLE_ROOMS_IN_SHADERS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 fn env_enabled(var: &str) -> bool {
     std::env::var(var).map_or(true, |value| {
         let trimmed = value.trim();
@@ -3689,6 +3710,8 @@ pub struct OdysseyKey {
     /// Receives cast/contact shadows (`SHADOWED`), stripping the 14-register `Near`
     /// struct and shadow evaluation from unshadowed skyboxes, backdrops, and emissives.
     shadowed: bool,
+    /// Rooms may take the small room program (`set_simple_rooms_in_shaders`).
+    simple_rooms: bool,
 }
 
 impl OdysseyKey {
@@ -3751,6 +3774,7 @@ impl From<&OdysseyMaterial> for OdysseyKey {
             has_dir_lightmap: enhanced && (!split || material.params.flags & HAS_DIR_LIGHTMAP != 0),
             has_pbr_rm: enhanced && (!split || material.params.flags & HAS_PBR_RM != 0),
             shadowed: !split || material.params.flags & SHADOWED != 0,
+            simple_rooms: SIMPLE_ROOMS_IN_SHADERS.load(std::sync::atomic::Ordering::Relaxed),
         }
     }
 }
@@ -4153,6 +4177,17 @@ impl Material for OdysseyMaterial {
             }
             if key.room_unlit {
                 fragment.shader_defs.push("ROOM_SURFACE".into());
+            }
+            if key.simple_rooms
+                && key.room_unlit
+                && !key.enhanced
+                && !key.water
+                && !key.ocean_shore
+                && !key.fitted
+                && !(key.a2c && descriptor.multisample.count > 1)
+                && overdraw == 0
+            {
+                fragment.shader_defs.push("SIMPLE_ROOM".into());
             }
             if split && key.plain_unlit && !key.particles {
                 fragment.shader_defs.push("PLAIN_UNLIT_SURFACE".into());

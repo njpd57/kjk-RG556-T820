@@ -134,5 +134,30 @@ The copies are `gilrs` 0.11.2 and `gilrs-core` 0.6.8 from crates.io
    so controllers with more than 15 buttons (such as Xbox Elite Series 2) do
    not report extra buttons as D-pad presses on macOS.
 
+6. `gilrs-core/src/platform/android/`: a backend for Android, which upstream
+   does not have. The app's Java side sends each controller's input to
+   `gilrs_core::android`, and gilrs reads it with its default mapping. Rumble
+   is not sent yet.
+
 The copies can be removed once upstream `gilrs` and `gilrs-core` release these
-fixes on crates.io.
+fixes on crates.io and have an Android backend.
+
+## wgpu-hal 30.0.1
+
+The copy is `wgpu-hal` 30.0.1 from crates.io (MIT OR Apache-2.0), with one
+change in `src/vulkan/descriptor.rs`. Mali drivers on Android answer
+`VK_ERROR_FRAGMENTED_POOL` to allocations that Vulkan says cannot fail, and
+wgpu-hal 30.0.1 then ends the program. With the change, it resets that pool or
+uses another one. This is upstream pull request `gfx-rs/wgpu#10264`, which is
+merged but not released yet.
+
+The copy can be removed once the game's wgpu version includes that change.
+
+## gpu-allocator 0.28.0
+
+The copy is `gpu-allocator` 0.28.0 from crates.io (MIT OR Apache-2.0), with one
+change in `src/allocator/free_list_allocator/mod.rs`. The original looks at
+every free chunk of a memory block to find the smallest one that fits. On an
+Unisoc T820 that search took 20% of the render thread's CPU time, because wgpu
+allocates a staging buffer for every buffer write. The copy keeps the free
+chunks sorted by size. It picks a chunk of the same size as before.

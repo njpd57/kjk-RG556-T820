@@ -8,7 +8,7 @@ use asset_odyssey::creature;
 use asset_odyssey::module::{Kind, Missing, ModuleIr, Source, Title};
 use fmt_odyssey::ResType;
 use fmt_odyssey::tlk::Tlk;
-use vfs::resolver::{Resolver, TextureQuality};
+use vfs::resolver::Resolver;
 use vfs::{DirIndex, Discovery, Game};
 
 pub struct ResolverSource<'a>(pub &'a Resolver);
@@ -97,7 +97,7 @@ pub fn run(discovery: &Discovery, game: &str, only: Option<&str>) -> ExitCode {
         None => module_names(&index),
     };
     // The install's shared layers, opened once; each module stacks on them.
-    let base = match Resolver::base(game, &index, TextureQuality::High) {
+    let base = match Resolver::base(game, &index, crate::installs::TEXTURES) {
         Ok(base) => base,
         Err(error) => {
             eprintln!("{error}");

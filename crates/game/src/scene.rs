@@ -4625,7 +4625,8 @@ pub(crate) fn promoted_surface(
 
 /// Rebuilds mode-swapped materials in place (with lazy cutout diffuse variant
 /// upload/release so inactive cutout textures stay out of GPU memory) and
-/// re-specializes shader keys when `LightingMode` or `RayQueries::traced` changes.
+/// re-specializes shader keys when `LightingMode`, `RayQueries::traced` or
+/// whether characters cast shadows changes.
 #[allow(clippy::too_many_arguments)]
 fn sync_lighting_mode_materials(
     lighting: Option<Res<crate::rolloff::LightingMode>>,
@@ -4634,19 +4635,23 @@ fn sync_lighting_mode_materials(
     mut moving: ResMut<AnimatedMaterials>,
     mut materials: ResMut<Assets<OdysseyMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    mut last_state: Local<Option<(bool, bool)>>,
+    mut last_state: Local<Option<(bool, bool, bool)>>,
+    shadows: Option<Res<crate::shadows::ShadowSettings>>,
 ) {
     let Some(lighting) = lighting else { return };
     let enhanced = lighting.enhanced();
     let traced = queries.as_deref().is_some_and(|q| q.traced);
     let prev = *last_state;
-    if prev == Some((enhanced, traced)) {
+    let simple = crate::material::simple_rooms_enabled()
+        && shadows.is_some_and(|shadows| *shadows == crate::shadows::ShadowSettings::Off);
+    if prev == Some((enhanced, traced, simple)) {
         return;
     }
-    *last_state = Some((enhanced, traced));
+    *last_state = Some((enhanced, traced, simple));
+    crate::material::set_simple_rooms_in_shaders(simple);
     crate::rolloff::set_enhanced_in_shaders(enhanced);
     crate::ray_structures::set_traced_in_shaders(traced);
-    if let Some((was_enhanced, _)) = prev
+    if let Some((was_enhanced, ..)) = prev
         && was_enhanced != enhanced
     {
         let shared = scene.as_ref().map(|scene| &scene.0.images);
@@ -4704,7 +4709,8 @@ fn sync_lighting_mode_materials(
             }
         }
     }
-    // Touch materials so `OdysseyKey::{enhanced, traced, a2c}` re-specializes in-frame.
+    // Touch materials so `OdysseyKey::{enhanced, traced, a2c, simple_rooms}`
+    // re-specializes in-frame.
     for (_, _) in materials.iter_mut() {}
 }
 

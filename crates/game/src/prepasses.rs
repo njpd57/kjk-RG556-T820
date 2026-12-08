@@ -149,7 +149,12 @@ pub(crate) fn depth_view(
 }
 
 fn forced() -> Option<DepthCoverage> {
-    let name = std::env::var("KJK_DEPTH_PREPASS").ok()?;
+    let Ok(name) = std::env::var("KJK_DEPTH_PREPASS") else {
+        // Android always draws the full depth prepass. On a Mali-G57, a frame
+        // took about 6 ms of GPU time with it and about 420 ms right after the
+        // load check turned it off.
+        return cfg!(target_os = "android").then_some(DepthCoverage::Full);
+    };
     let name = name.trim();
     if name == "rooms" {
         warn!(target: "display", "KJK_DEPTH_PREPASS=rooms is no longer a coverage. The full depth prepass is drawn instead.");
@@ -556,7 +561,7 @@ fn derive(
         let why = if by_features {
             by.join(", ")
         } else if forced.0.is_some() {
-            "KJK_DEPTH_PREPASS".to_string()
+            "forced by KJK_DEPTH_PREPASS or by the Android default".to_string()
         } else {
             check.reason()
         };

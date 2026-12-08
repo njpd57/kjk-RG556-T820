@@ -1088,6 +1088,30 @@ const DEFAULTS: [(&str, &str); 65] = [
     (HILT_DOUBLE, ""),
 ];
 
+/// The defaults an Android handheld starts with instead (docs/ANDROID.md):
+/// Classic lighting with no shadows and no grass, 60 frames a second at most,
+/// and text at 120% for a screen of 5 to 7 inches. Enhanced lighting and
+/// shadows drew about 5 frames a second on a Mali-G57. No multisampling: with
+/// 4x, that GPU loses the graphics device on the main menu.
+const ANDROID_DEFAULTS: [(&str, &str); 16] = [
+    ("display.msaa", "1"),
+    ("display.preset", "custom"),
+    ("display.lighting", "classic"),
+    ("display.pbr", "false"),
+    ("display.shadows", "off"),
+    ("display.contact_shadows", "false"),
+    ("display.water", "classic"),
+    ("display.volumetrics", "off"),
+    ("display.soft_particles", "false"),
+    ("display.grass", "false"),
+    ("display.bloom", "0.00"),
+    ("display.sharpening", "0.00"),
+    (EFFECTS, "low"),
+    (ANISOTROPY, "2"),
+    (ui::screens::options::FRAME_LIMIT, "60"),
+    (ui::draw::TextScale::SETTING, "120"),
+];
+
 /// The hilts KOTOR's single- and double-bladed lightsabers are drawn with
 /// (`weapons::Sabers::with_hilts`): KOTOR's own when empty.
 const HILT_SINGLE: &str = "saber.hilt.single";
@@ -1494,6 +1518,11 @@ impl Settings {
             values.insert(format!("key.{name}"), key);
         }
         values.insert(KEY_LAYOUT.0.into(), KEY_LAYOUT.1.into());
+        if cfg!(target_os = "android") {
+            for (key, value) in ANDROID_DEFAULTS {
+                values.insert(key.to_string(), value.to_string());
+            }
+        }
         values
     }
 

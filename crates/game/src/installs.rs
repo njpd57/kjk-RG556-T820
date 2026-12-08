@@ -17,6 +17,15 @@ use vfs::profile::{CleanManifest, InstallPurity, LayerKind, ProfileMount};
 use vfs::resolver::{Resolver, TextureQuality};
 use vfs::{DirIndex, Discovery, Game};
 
+/// The texture pack the game reads. Android's GPUs read none of the packs'
+/// compressed formats, so every texture is kept unpacked, and a handheld
+/// takes the game's medium pack to fit them in memory.
+pub(crate) const TEXTURES: TextureQuality = if cfg!(target_os = "android") {
+    TextureQuality::Medium
+} else {
+    TextureQuality::High
+};
+
 /// One install, opened.
 pub struct Install {
     pub game: Game,
@@ -370,9 +379,8 @@ fn materialize_profile_patches(
             .as_ref()
             .is_none_or(|resolver| resolver.overlay_dirs.len() != prefix_overlay_count);
         if need_rebuild {
-            let pre_patch =
-                Resolver::base_with_profile(game, index, TextureQuality::High, &prefix_mount)
-                    .map_err(|error| error.to_string())?;
+            let pre_patch = Resolver::base_with_profile(game, index, TEXTURES, &prefix_mount)
+                .map_err(|error| error.to_string())?;
             for ((_, dir), (_, dir_idx)) in prefix_mount
                 .overlay_dirs()
                 .zip(pre_patch.overlay_dirs.iter())
@@ -470,7 +478,7 @@ fn materialize_profile_records(
     }
     let pre_rec = match reusable_pre_base {
         Some(pre) => pre,
-        None => Resolver::base_with_profile(game, index, TextureQuality::High, mount)
+        None => Resolver::base_with_profile(game, index, TEXTURES, mount)
             .map_err(|error| error.to_string())?,
     };
     let db = record::RecordDB::build(game, index, &pre_rec, solved_mods)
@@ -546,7 +554,7 @@ fn log_streams(game: Game, notes: &[String], base: &Resolver) {
 /// game draws untextured meshes and particles as plain squares. It also
 /// warns of every archive of the install that was there but did not open.
 fn log_texture_packs(game: Game, base: &Resolver) {
-    for pack in ["swpc_tex_gui.erf", TextureQuality::High.pack()] {
+    for pack in ["swpc_tex_gui.erf", TEXTURES.pack()] {
         let name = format!("texturepacks/{pack}");
         match base.layers.iter().find(|layer| layer.name == name) {
             Some(layer) => bevy::log::info!(
@@ -854,13 +862,10 @@ impl Install {
             let mut base = match self.pre_base.lock().ok().and_then(|mut guard| guard.take()) {
                 Some(resolver) => Ok(resolver),
                 None => match &self.profile_mount {
-                    Some(mount) => Resolver::base_with_profile(
-                        self.game,
-                        &self.index,
-                        TextureQuality::High,
-                        mount,
-                    ),
-                    None => Resolver::base(self.game, &self.index, TextureQuality::High),
+                    Some(mount) => {
+                        Resolver::base_with_profile(self.game, &self.index, TEXTURES, mount)
+                    }
+                    None => Resolver::base(self.game, &self.index, TEXTURES),
                 }
                 .map_err(|error| error.to_string()),
             };

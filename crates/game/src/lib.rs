@@ -29,6 +29,8 @@ pub mod aim_pose_probes;
 pub mod alignment_look;
 pub mod ambience;
 pub mod ambient_occlusion;
+#[cfg(target_os = "android")]
+pub mod android;
 pub mod anim_audit_log;
 pub mod arena;
 mod armory;
@@ -838,11 +840,38 @@ fn discover_with(default: impl Fn(&str) -> Option<String>) -> vfs::Discovery {
     })
 }
 
+/// `game`'s folder under `KJK_GAMES`.
+#[cfg(target_os = "android")]
+pub(crate) fn android_folder_name(game: vfs::Game) -> &'static str {
+    match game {
+        vfs::Game::Kotor1 => "kotor1",
+        vfs::Game::Kotor2 => "kotor2",
+        vfs::Game::JediAcademy => "ja",
+    }
+}
+
+/// Where a game copied onto an Android device by hand is looked for: the
+/// folder `kotor1`, `kotor2` or `ja` under `KJK_GAMES` (docs/ANDROID.md).
+#[cfg(target_os = "android")]
+fn android_folder(name: &str) -> Option<String> {
+    let game = vfs::Game::ALL
+        .into_iter()
+        .find(|game| game.env_var() == name)?;
+    let folder = Path::new(&std::env::var_os("KJK_GAMES")?).join(android_folder_name(game));
+    folder
+        .is_dir()
+        .then(|| folder.to_string_lossy().into_owned())
+}
+
 /// What a variable nothing sets is. The Steam Workshop items are the
 /// player's build's (`cargo xtask dist`, without `probes`): a build with the
 /// verbs that check plays the game folders alone, as the approved tests do,
 /// so a chain's or sweep's answer does not depend on what a machine is
 /// subscribed to. `KJK_WORKSHOP=on` gives such a build the items.
 fn default_var(name: &str) -> Option<String> {
+    #[cfg(target_os = "android")]
+    if let Some(folder) = android_folder(name) {
+        return Some(folder);
+    }
     (cfg!(feature = "probes") && name == vfs::WORKSHOP_VAR).then(|| "off".to_string())
 }

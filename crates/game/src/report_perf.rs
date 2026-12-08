@@ -107,6 +107,26 @@ pub struct PrepassFacts {
     pub why: String,
 }
 
+/// Writes `performance.txt`'s text to the log every `KJK_PERF_LOG` seconds.
+/// It is for measuring on a device that has no keyboard to ask for a report.
+pub struct PerfLogPlugin;
+
+impl Plugin for PerfLogPlugin {
+    fn build(&self, app: &mut App) {
+        let Some(seconds) = console::perf_log_seconds() else {
+            return;
+        };
+        let mut timer = Timer::from_seconds(seconds, TimerMode::Repeating);
+        app.add_systems(Last, move |world: &mut World| {
+            let delta = world.resource::<Time<Real>>().delta();
+            if timer.tick(delta).just_finished() {
+                let facts = gather(world, false);
+                info!(target: "perf", "\n{}", text(&facts));
+            }
+        });
+    }
+}
+
 /// The facts of the world now. `f12` says whether F12 asked for them.
 pub fn gather(world: &mut World, f12: bool) -> Facts {
     // A run without the display plugin paces as the default display does.

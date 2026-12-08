@@ -168,6 +168,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "android"
+version = "0.0.0"
+dependencies = [
+ "bevy",
+ "game",
+ "gilrs-core",
+ "jni",
+]
+
+[[package]]
 name = "android-activity"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -183,6 +193,7 @@ dependencies = [
  "ndk-context",
  "ndk-sys",
  "num_enum",
+ "simd_cesu8",
  "thiserror 2.0.21",
 ]
 
@@ -3386,6 +3397,7 @@ dependencies = [
  "fmt_odyssey",
  "glam 0.33.11",
  "image",
+ "jni",
  "libc",
  "loose",
  "loose_wear",
@@ -3665,8 +3677,6 @@ dependencies = [
 [[package]]
 name = "gpu-allocator"
 version = "0.28.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "51255ea7cfaadb6c5f1528d43e92a82acb2b96c43365989a28b2d44ee38f8795"
 dependencies = [
  "ash",
  "hashbrown 0.16.1",
@@ -7838,8 +7848,6 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6b7fb58561a792bc237628ba0792e332de418fefe145f13b5ed8201e6d52f58"
 dependencies = [
  "android_system_properties",
  "arrayvec",

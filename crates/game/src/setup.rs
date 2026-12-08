@@ -10,7 +10,9 @@
 //! When it is done (`setup.done`), the program starts again on its main
 //! menu (`restart`).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(not(target_os = "android"))]
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -78,8 +80,15 @@ pub fn finished() -> bool {
     FINISHED.load(Ordering::Acquire)
 }
 
+/// The app started again, on its main menu.
+#[cfg(target_os = "android")]
+pub fn restart() -> std::io::Error {
+    crate::android::restart(false, None)
+}
+
 /// This program again with no arguments (its main menu), in place of this
 /// process (on Windows, beside it as this one ends).
+#[cfg(not(target_os = "android"))]
 pub fn restart() -> std::io::Error {
     let program = match std::env::current_exe() {
         Ok(program) => program,
@@ -116,6 +125,8 @@ impl Plugin for SetupPlugin {
         if self.start {
             setup.pending.push(Act::Start);
         }
+        #[cfg(target_os = "android")]
+        app.add_systems(Update, (follow_copy.before(act), fit_screen));
         app.add_plugins(crate::pad::SticksPlugin)
             .insert_resource(ClearColor(BACKGROUND))
             .insert_resource(setup)
@@ -130,7 +141,8 @@ impl Plugin for SetupPlugin {
 /// What a button does.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 enum Act {
-    /// The platform's folder dialog, for the game.
+    /// The platform's folder dialog, for the game. On Android the chosen
+    /// folder is then copied into the app's storage.
     Locate(Game),
     /// The folder typed or pasted.
     Type(Game),
@@ -172,6 +184,9 @@ struct Setup {
     dirty: bool,
     /// Buttons pressed, to act on this frame.
     pending: Vec<Act>,
+    /// Android's copy of a chosen folder: the game, what to say of it, and
+    /// how far along it is from 0 to 1 (none: it stopped).
+    copy: Option<(Game, String, Option<f32>)>,
 }
 
 impl Setup {
@@ -185,7 +200,13 @@ impl Setup {
             focus: 0,
             dirty: true,
             pending: Vec::new(),
+            copy: None,
         }
+    }
+
+    /// Whether a folder is being copied.
+    fn copying(&self) -> bool {
+        matches!(self.copy, Some((_, _, Some(_))))
     }
 
     fn all_found(&self) -> bool {
@@ -201,9 +222,14 @@ impl Setup {
         }
         match self.phase {
             Phase::Choosing | Phase::Failed(_) => {
+                if self.copying() {
+                    return vec![Act::Quit];
+                }
                 let mut acts: Vec<Act> = GAMES
                     .iter()
                     .flat_map(|(game, _, _)| [Act::Locate(*game), Act::Type(*game)])
+                    // Android has no paths a player could type.
+                    .filter(|act| !(cfg!(target_os = "android") && matches!(act, Act::Type(_))))
                     .collect();
                 if self.all_found() {
                     acts.push(Act::Start);
@@ -412,7 +438,7 @@ fn game_row(page: &mut ChildSpawnerCommands, setup: &Setup, game: Game, name: &s
                 words.spawn(text(name, 21.0, TEXT));
                 words.spawn(text(role, 15.0, DIM));
             });
-            if choosing && setup.editing.is_none() {
+            if choosing && setup.editing.is_none() && !setup.copying() {
                 top.spawn(Node {
                     column_gap: px(8),
                     flex_shrink: 0.0,
@@ -420,11 +446,39 @@ fn game_row(page: &mut ChildSpawnerCommands, setup: &Setup, game: Game, name: &s
                 })
                 .with_children(|buttons| {
                     buttons.spawn(button(Act::Locate(game), "Locate..."));
-                    buttons.spawn(button(Act::Type(game), "Type path"));
+                    if !cfg!(target_os = "android") {
+                        buttons.spawn(button(Act::Type(game), "Type path"));
+                    }
                 });
             }
         });
         card.spawn(text(status, 15.0, colour));
+        if let Some((copied, line, done)) = &setup.copy
+            && *copied == game
+        {
+            let colour = if done.is_some() { ACCENT } else { REFUSED };
+            card.spawn(text(line.clone(), 15.0, colour));
+            if let Some(done) = done {
+                card.spawn((
+                    Node {
+                        width: percent(100),
+                        height: px(8),
+                        border_radius: BorderRadius::all(px(4)),
+                        ..default()
+                    },
+                    BackgroundColor(EDGE),
+                    children![(
+                        Node {
+                            width: percent(done * 100.0),
+                            height: percent(100),
+                            border_radius: BorderRadius::all(px(4)),
+                            ..default()
+                        },
+                        BackgroundColor(ACCENT),
+                    )],
+                ));
+            }
+        }
         if setup.editing == Some(game) {
             let current = setup
                 .discovery
@@ -480,6 +534,10 @@ fn footer(page: &mut ChildSpawnerCommands, setup: &Setup) {
                     "Every game is found. Next, KOTOR's shared data is read once into {store} \
                      (a few seconds; later starts skip it)."
                 )
+            } else if cfg!(target_os = "android") {
+                "Locate each game's folder. kjk copies it into its own storage, so the \
+                 device needs as much free space as the three games take."
+                    .to_string()
             } else {
                 "Locate each game that was not found. Steam and GOG installs are found by \
                  themselves."
@@ -493,7 +551,7 @@ fn footer(page: &mut ChildSpawnerCommands, setup: &Setup) {
             })
             .with_children(|buttons| {
                 if setup.editing.is_none() {
-                    if setup.all_found() {
+                    if setup.all_found() && !setup.copying() {
                         let label = if matches!(setup.phase, Phase::Failed(_)) {
                             "Try again"
                         } else {
@@ -505,7 +563,11 @@ fn footer(page: &mut ChildSpawnerCommands, setup: &Setup) {
                 }
             });
             page.spawn(text(
-                "Mouse, keyboard (arrows, Tab, Enter) or gamepad (D-pad, A).",
+                if cfg!(target_os = "android") {
+                    "Gamepad (D-pad, A) or touch."
+                } else {
+                    "Mouse, keyboard (arrows, Tab, Enter) or gamepad (D-pad, A)."
+                },
                 13.0,
                 DIM,
             ));
@@ -632,7 +694,10 @@ fn navigate(
 fn act(
     mut setup: ResMut<Setup>,
     fields: Query<&EditableText, With<PathField>>,
-    headless: Res<crate::scene::Headless>,
+    // Read for the folder dialog, which Android does not have.
+    #[cfg_attr(target_os = "android", allow(unused_variables))] headless: Res<
+        crate::scene::Headless,
+    >,
     mut exit: MessageWriter<AppExit>,
     _main_thread: NonSendMarker,
 ) {
@@ -640,6 +705,11 @@ fn act(
     for act in pending {
         info!(target: "setup", ?act, "pressed");
         match act {
+            #[cfg(target_os = "android")]
+            Act::Locate(game) => {
+                crate::android::pick_game(crate::android_folder_name(game));
+            }
+            #[cfg(not(target_os = "android"))]
             Act::Locate(game) => {
                 if headless.0 {
                     continue;
@@ -698,8 +768,66 @@ fn act(
     }
 }
 
+/// The copy the activity reports (`android::copying`): its progress shown,
+/// and the copied folder chosen when it ends.
+#[cfg(target_os = "android")]
+fn follow_copy(mut setup: ResMut<Setup>) {
+    use crate::android::Copying;
+    let Some((folder, state)) = crate::android::copying() else {
+        return;
+    };
+    let Some(game) = Game::ALL
+        .into_iter()
+        .find(|game| crate::android_folder_name(*game) == folder)
+    else {
+        return;
+    };
+    match state {
+        Copying::Running { done, total, file } => {
+            let share = (done as f64 / total.max(1) as f64) as f32;
+            let line = format!(
+                "Copying {file} ({:.1} of {:.1} GB)",
+                done as f64 / 1e9,
+                total as f64 / 1e9
+            );
+            // The screen is built again only for a change a player can see.
+            if setup.copy.as_ref().is_none_or(|(_, old, _)| *old != line) {
+                setup.copy = Some((game, line, Some(share)));
+                setup.dirty = true;
+            }
+        }
+        Copying::Done(Ok(path)) => {
+            setup.copy = None;
+            setup.choose(game, &path);
+        }
+        Copying::Done(Err(why)) => {
+            warn!(target: "setup", game = game.key(), %why, "the copy stopped");
+            setup.copy = Some((game, format!("The copy stopped: {why}"), None));
+            setup.dirty = true;
+        }
+    }
+}
+
+/// The screen's height in UI pixels with its three games and its buttons.
+#[cfg(target_os = "android")]
+const SCREEN_HEIGHT: f32 = 720.0;
+
+/// A handheld's dense screen is only some 480 UI pixels high, which hid the
+/// buttons under the games: the UI is made smaller until they fit.
+#[cfg(target_os = "android")]
+fn fit_screen(windows: Query<&Window>, mut scale: ResMut<UiScale>) {
+    let Some(window) = windows.iter().next() else {
+        return;
+    };
+    let fits = (window.height() / SCREEN_HEIGHT).min(1.0);
+    if fits > 0.0 && scale.0 != fits {
+        scale.0 = fits;
+    }
+}
+
 /// Where the folder dialog opens for `game`: its folder, else the folder of
 /// another game found (the same store's library, likely), else none.
+#[cfg(not(target_os = "android"))]
 fn start_folder(discovery: &Discovery, game: Game) -> Option<PathBuf> {
     if let Some(install) = discovery.get(game) {
         return Some(install.root.clone());

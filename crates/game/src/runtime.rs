@@ -315,7 +315,10 @@ pub fn run(options: RunOptions) -> AppExit {
         ScenePlugin,
         crate::executors::ExecutorsPlugin,
         crate::extract_gates::ExtractGatesPlugin,
+        crate::report_perf::PerfLogPlugin,
     ));
+    #[cfg(target_os = "android")]
+    app.add_systems(PreUpdate, crate::android::fit_surface);
     if thunder {
         // Its mixer first, so the plugin opens no menu one.
         crate::sound::install(app.world_mut(), crate::sound::Bank::default());

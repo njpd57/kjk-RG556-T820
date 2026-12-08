@@ -90,8 +90,15 @@ pub fn skips_logos() -> bool {
             .is_some()
 }
 
+/// The app started again, on its main menu.
+#[cfg(target_os = "android")]
+pub fn restart_into_menu() -> std::io::Error {
+    crate::android::restart(true, take_notice().as_deref())
+}
+
 /// This program again, on its main menu, in place of this process (on
 /// Windows, beside it as this one ends).
+#[cfg(not(target_os = "android"))]
 pub fn restart_into_menu() -> std::io::Error {
     let program = match std::env::current_exe() {
         Ok(program) => program,

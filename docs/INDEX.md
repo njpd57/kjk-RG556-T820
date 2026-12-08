@@ -10,6 +10,7 @@ area you touch.
 |---|---|---|
 | [`BUILD.md`](BUILD.md) | toolchain pin, Windows MSVC requirement, first build, running `kjk` | before your first build |
 | [`RELEASE.md`](RELEASE.md) | the player's build (`cargo xtask dist`), its packages, the first-run setup, where a player's files go | before making a release, or touching the setup |
+| [`ANDROID.md`](ANDROID.md) | the Android app for gamepad handhelds: building the APK (`cargo xtask android`), where the games go, what does not work yet | building or testing on Android, or touching `crates/android` or `android/` |
 | [`BUG-REPORTS.md`](BUG-REPORTS.md) | F12's bug report zip (what it holds, where it goes) and `kjk report show` / `replay` | before opening a player's report, or touching what a report holds |
 | [`RULEBOOK.md`](RULEBOOK.md) | every number the game's rules use and what it does, generated from `data/rules/*.toml` (`data/rules/README.md`); `kjk rules` adds the game data's | any number a rule plays by: change it there, never in code |
 | [`COMBAT.md`](COMBAT.md) | characters, sheets, factions, bodies, the combat systems of a step, the damage pipeline; `kjk combat` | touching fighting, sheets or the damage numbers |

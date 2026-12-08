@@ -303,7 +303,7 @@ fn draw(
     let eye = view.eye();
     let mut batches = BTreeMap::new();
     for (entity, t) in casters {
-        let (Some(fighter), Some(ps)) = (entity.fighter, entity.player) else {
+        let (Some(fighter), Some(ps)) = (&entity.fighter, &entity.player) else {
             continue;
         };
         if !fighter.alive() {

@@ -376,6 +376,18 @@ impl Mixer {
         }
     }
 
+    /// Pauses every bus, or lets them go on where they were: for an app the
+    /// system puts in the background, whose sound device keeps running.
+    pub fn suspend(&mut self, suspended: bool) {
+        for (track, _) in self.buses.values_mut() {
+            if suspended {
+                track.pause(fade(0.0));
+            } else {
+                track.resume(fade(50.0));
+            }
+        }
+    }
+
     fn track(&mut self, bus: Bus) -> &mut TrackHandle {
         &mut self.buses.get_mut(&bus).expect("every bus has a track").0
     }

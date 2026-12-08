@@ -18,6 +18,7 @@ use bevy::prelude::*;
 use bevy::render::RenderApp;
 use bevy::render::diagnostic::{DiagnosticsRecorder, RecordDiagnostics, RenderDiagnosticsPlugin};
 use bevy::render::renderer::{PendingCommandBuffers, RenderDevice};
+use bevy::time::common_conditions::on_real_timer;
 use serde_json::json;
 
 /// The span our shadow systems open and close.
@@ -30,6 +31,28 @@ pub fn wanted() -> bool {
     std::env::var("KJK_GPU_TIMES").is_ok_and(|value| value == "1")
 }
 
+/// How often, in seconds, `KJK_PERF_LOG` asks for timings in the log.
+pub fn perf_log_seconds() -> Option<f32> {
+    let seconds: f32 = std::env::var("KJK_PERF_LOG").ok()?.parse().ok()?;
+    (seconds.is_finite() && seconds >= 1.0).then_some(seconds)
+}
+
+/// Each pass's mean GPU ms since the last line, the slowest pass first.
+fn log(mut times: ResMut<GpuTimes>) {
+    let mut passes: Vec<(String, f32)> = times
+        .ms
+        .drain()
+        .filter(|(_, values)| !values.is_empty())
+        .map(|(pass, values)| (pass, values.iter().sum::<f32>() / values.len() as f32))
+        .collect();
+    passes.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let lines: Vec<String> = passes
+        .iter()
+        .map(|(pass, ms)| format!("{pass} {ms:.2}"))
+        .collect();
+    info!(target: "perf", "GPU ms per pass: {}", lines.join(", "));
+}
+
 pub(crate) struct GpuTimesPlugin;
 
 impl Plugin for GpuTimesPlugin {
@@ -37,6 +60,10 @@ impl Plugin for GpuTimesPlugin {
         app.add_plugins(RenderDiagnosticsPlugin)
             .init_resource::<GpuTimes>()
             .add_systems(Update, collect);
+        if let Some(seconds) = perf_log_seconds() {
+            let every = std::time::Duration::from_secs_f32(seconds);
+            app.add_systems(Update, log.after(collect).run_if(on_real_timer(every)));
+        }
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             // The two systems are exclusive. So the span opens and closes on
             // the one thread that runs the schedule, whichever executor runs

@@ -4054,6 +4054,87 @@ fn finish_surface(
     return vec4<f32>(colour, alpha);
 }
 
+// A room's wall or floor under Classic lighting, drawn by itself (`SIMPLE_ROOM`,
+// `material::simple_rooms_enabled`). It is `shade` for such a surface without
+// the light a fight adds and without the characters' shadows. A small program
+// costs a mobile GPU far less than `shade`, even where `shade` skips most of
+// its code.
+@if(SIMPLE_ROOM)
+fn simple_room(in: VertexOutput) -> vec4<f32> {
+    let moving = animated[min(params.slot, ANIMATED_SLOTS - 1u)];
+    let tint = vec4<f32>(params.tint.rgb, params.tint.a * moving.illum_alpha.a);
+@if(VERTEX_UVS_A) {
+    let uv = in.uv + params.uv_offset + moving.uv.xy;
+} @else {
+    let uv = vec2<f32>(0.0);
+}
+@if(VERTEX_UVS_B) {
+    let uv2 = in.uv_b;
+} @else {
+    let uv2 = vec2<f32>(0.0);
+}
+    var texel = textureSample(base_texture, base_sampler, uv);
+    if (params.flags & OPAQUE_TEXTURE) != 0u {
+        texel.a = 1.0;
+    }
+    var shaded = tint;
+    if (params.flags & RECOLOUR) != 0u {
+        let high = max(texel.r, max(texel.g, texel.b));
+        let low = min(texel.r, min(texel.g, texel.b));
+        texel = vec4<f32>(vec3<f32>(low) + (high - low) * tint.rgb, texel.a);
+        shaded = vec4<f32>(1.0, 1.0, 1.0, tint.a);
+    }
+    let base = texel * shaded;
+    var lighting = vec3<f32>(1.0);
+    if (params.flags & HAS_LIGHTMAP) != 0u {
+        var baked = textureSample(lightmap_texture, lightmap_sampler, uv2).rgb;
+        if (params.flags & LINEAR_LIGHTMAP) != 0u {
+            baked = encode_22(clamp(baked, vec3<f32>(0.0), vec3<f32>(1.0)));
+        }
+        let self_lit = select(params.self_illum.rgb, moving.illum_alpha.rgb, moving.uv.z > 0.5);
+        lighting = min(vec3<f32>(1.0), self_lit + baked);
+    }
+    if lights.flash_at.w > 0.0 {
+        lighting = min(
+            vec3<f32>(1.0),
+            lighting + flash(in.world_position.xyz, lights.flash_at, lights.flash_colour.rgb)
+        );
+    }
+    var colour = lighting * base.rgb;
+    var coverage = base.a;
+    if (params.flags & ENVMAP) != 0u {
+        let normal = select(vec3<f32>(0.0, 1.0, 0.0), normalize(in.world_normal),
+            dot(in.world_normal, in.world_normal) > 1e-8);
+        let incident = safe_normalize(in.world_position.xyz - view.world_position, vec3<f32>(0.0, 0.0, -1.0));
+        let mirrored = reflect(incident, normal);
+        var shine = vec3<f32>(0.0);
+        if (params.flags & SPHERE_ENVMAP) != 0u {
+            let eye = mat3x3<f32>(
+                view.view_from_world[0].xyz,
+                view.view_from_world[1].xyz,
+                view.view_from_world[2].xyz
+            );
+            let r = eye * mirrored;
+            let m = 2.0 * length(r + vec3<f32>(0.0, 0.0, 1.0));
+            shine = textureSample(sphere_texture, sphere_sampler, r.xy / max(m, 1e-4) + vec2<f32>(0.5)).rgb;
+        } else {
+            let lookup = vec3<f32>(mirrored.x, -mirrored.z, mirrored.y);
+            shine = textureSample(envmap_texture, envmap_sampler, lookup).rgb;
+        }
+        colour = min(colour + shine * (1.0 - texel.a), vec3<f32>(1.0));
+        coverage = tint.a;
+    }
+    return finish_surface(
+        in,
+        colour,
+        select(coverage, 1.0, (params.flags & OPAQUE_ALPHA) != 0u),
+        tint,
+        false,
+        false,
+        false,
+    );
+}
+
 fn shade(in: VertexOutput) -> vec4<f32> {
 @if(OVERDRAW_PRE_DISCARD) {
     return overdraw_colour();
@@ -5641,6 +5722,10 @@ fn fragment(in: VertexOutput) -> FragmentOut {
 } @else {
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
+@if(SIMPLE_ROOM) {
+    return simple_room(in);
+} @else {
     return shade(in);
+}
 }
 }

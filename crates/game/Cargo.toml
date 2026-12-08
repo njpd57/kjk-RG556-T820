@@ -59,12 +59,25 @@ lz4_flex.workspace = true
 # The window's icon (`src/window_icon.rs`), on bevy's own winit.
 winit = { version = "0.30", default-features = false }
 tracing-chrome.workspace = true
-rfd.workspace = true
 # AMD FSR 3.1 upscaling (`src/fsr_pass.rs`), a Rust and WGSL port of the
 # FidelityFX SDK and its wgpu backend. Pinned exactly, so that a new release
 # never changes the picture without a review.
 sp-fidelity = { version = "=0.3.4", optional = true }
 sp-fidelity-wgpu = { version = "=0.3.4", optional = true }
+
+# The desktop's own parts: its window systems, its clipboard (pasting a
+# folder into the setup, the console) and its folder dialog.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+bevy = { workspace = true, features = ["system_clipboard", "x11", "wayland"] }
+rfd.workspace = true
+
+# Android (docs/ANDROID.md): winit's glue with `GameActivity`, and the calls
+# into the activity (`src/android.rs`). The `jni` is `android-activity`'s.
+[target.'cfg(target_os = "android")'.dependencies]
+# `bevy_clipboard` without the system's clipboard: the console copies and
+# pastes within the game.
+bevy = { workspace = true, features = ["android-game-activity", "bevy_clipboard"] }
+jni = "0.22.4"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc.workspace = true

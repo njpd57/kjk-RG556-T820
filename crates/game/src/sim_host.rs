@@ -1170,6 +1170,13 @@ impl Plugin for SimHostPlugin {
                 ),
             )
             .add_systems(Update, grab_cursor.run_if(resource_exists::<PlayerCursor>));
+        #[cfg(target_os = "android")]
+        app.add_systems(
+            PreUpdate,
+            save_on_leaving
+                .after(autosave)
+                .run_if(resource_exists::<Authority>),
+        );
         let setup = self.0.lock().expect("the host's setup lock").take();
         if let Some(setup) = setup
             && let Err(error) = install(app.world_mut(), setup)
@@ -2236,6 +2243,9 @@ pub(crate) fn current_save(world: &mut World) -> Option<Vec<u8>> {
 enum Slot {
     Named(Option<String>),
     Auto,
+    /// The save written when Android takes the app to the background.
+    #[cfg(target_os = "android")]
+    Left,
 }
 
 /// The world saved into `slot`, named `name`, in the area called `area`,
@@ -2307,6 +2317,11 @@ fn store(
             saves::write_encoded(&root, slot.as_deref(), &world, &meta, Some(&story))?
         }
         Slot::Auto => saves::write_auto(&root, &world, &meta, Some(&story))?,
+        #[cfg(target_os = "android")]
+        Slot::Left => {
+            let id = saves::left(meta.game.as_deref().unwrap_or_default());
+            saves::write_encoded(&root, Some(id), &world, &meta, Some(&story))?
+        }
     };
     // The whole save's hash (the VM's state too): a load of it says the
     // same (`play::load`).
@@ -2686,6 +2701,53 @@ fn autosave(
             warn!(target: "saves", "no autosave: {why}");
             due.owed = false;
         }
+    }
+}
+
+/// The game saved when Android takes the app to the background, where it
+/// may then be closed with no further notice. The save has its own slot, one
+/// for each game, so leaving the app never replaces a quick save or an
+/// autosave. It is written on an autosave's terms: a player's live game with
+/// Autosave on, and nothing that refuses a save.
+#[cfg(target_os = "android")]
+fn save_on_leaving(
+    mut lifecycle: MessageReader<bevy::window::AppLifecycle>,
+    mut authority: ResMut<Authority>,
+    (player, settings): (
+        Option<Res<crate::crash::PlayerRun>>,
+        Option<Res<crate::settings::Settings>>,
+    ),
+    (showing, swap): (
+        Option<Res<crate::movie_view::Showing>>,
+        Option<Res<SceneSwap>>,
+    ),
+    (own, mut autosaved): (Option<Res<OwnSeat>>, ResMut<crate::save_view::Autosaved>),
+    made: Option<Res<crate::character::Made>>,
+) {
+    use bevy::window::AppLifecycle;
+    // Bevy says `Suspended` for the last frame it runs before it stops.
+    let leaving = lifecycle.read().fold(false, |leaving, state| {
+        leaving || matches!(state, AppLifecycle::WillSuspend | AppLifecycle::Suspended)
+    });
+    let eligible = player.is_some_and(|player| player.0)
+        && matches!(authority.source, Source::Live { .. })
+        && swap.is_none_or(|swap| swap.level.arena_rules().is_none())
+        && settings
+            .is_some_and(|settings| settings.value(crate::settings::AUTOSAVE) == Some("true"));
+    if !leaving || !eligible {
+        return;
+    }
+    match store(
+        &mut authority,
+        Slot::Left,
+        "Saved on leaving".into(),
+        String::new(),
+        made.and_then(|made| made.0.clone()),
+        showing.is_some_and(|showing| showing.0),
+        own.map_or(Seat(0), |own| own.0),
+    ) {
+        Ok(_) => autosaved.0 = true,
+        Err(why) => info!(target: "saves", "no save on leaving: {why}"),
     }
 }
 

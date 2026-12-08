@@ -621,7 +621,35 @@ impl Plugin for SoundPlugin {
             .init_resource::<Volumes>()
             // After the views have asked, in `PostUpdate`.
             .add_systems(Last, (clock, mix).run_if(resource_exists::<Mixing>));
+        #[cfg(target_os = "android")]
+        app.add_systems(
+            Last,
+            follow_lifecycle
+                .after(mix)
+                .run_if(resource_exists::<Mixing>),
+        );
         install_menu(app.world_mut());
+    }
+}
+
+/// The sounds paused while Android has the app in the background. Bevy says
+/// `Suspended` for the last frame it runs before it stops, and `Running`
+/// when it starts again.
+#[cfg(target_os = "android")]
+fn follow_lifecycle(
+    mut lifecycle: MessageReader<bevy::window::AppLifecycle>,
+    mut mixing: ResMut<Mixing>,
+) {
+    use bevy::window::AppLifecycle;
+    for state in lifecycle.read() {
+        let suspended = match state {
+            AppLifecycle::WillSuspend | AppLifecycle::Suspended => true,
+            AppLifecycle::WillResume | AppLifecycle::Running => false,
+            _ => continue,
+        };
+        if let Some(mixer) = &mut mixing.mixer {
+            mixer.suspend(suspended);
+        }
     }
 }
 
